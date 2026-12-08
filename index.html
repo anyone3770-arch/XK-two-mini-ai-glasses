@@ -70,6 +70,7 @@ input.f{flex:1}
       <button id="btnBleAll">🔍 전체 BLE에서 찾기</button>
       <button id="btnMic">🎤 마이크 허용</button>
       <button id="btnTest">▶ 시작/종료 테스트</button>
+      <button id="btnAwake">🔒 꺼짐 방지 켜기</button>
     </div>
     <div style="text-align:left;margin-top:14px">
       <div class="row" style="justify-content:space-between"><small>실시간 대화</small><button id="btnClrTr" style="padding:2px 8px;font-size:12px">지우기</button></div>
@@ -327,6 +328,52 @@ input.f{flex:1}
     } catch (e) { log('재생 오류: ' + e.message, 'warn'); }
   }
 
+  // ---------- 현재 시각 (Gemini는 시계가 없어서 알려줘야 함) ----------
+  function timeInfo() {
+    const d = new Date(), tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    return d.toLocaleString('ko-KR', { dateStyle: 'full', timeStyle: 'medium', hour12: false }) + (tz ? ` (${tz})` : '');
+  }
+
+  // ---------- 화면 꺼짐/백그라운드 대응 (최선형) ----------
+  let wl = null, keepEl = null, keepOsc = null, awakeOn = false;
+  async function holdWake() {
+    try {
+      if (navigator.wakeLock && !wl) {
+        wl = await navigator.wakeLock.request('screen');
+        wl.addEventListener('release', () => { wl = null; });
+        log('✓ 화면 켜짐 유지(Wake Lock) 활성', 'success');
+      } else if (!navigator.wakeLock) log('이 브라우저는 Wake Lock을 지원하지 않습니다.', 'warn');
+    } catch (e) { log('Wake Lock 실패: ' + e.message, 'warn'); }
+  }
+  function startKeepAlive() {
+    if (!outCtx || keepEl) return;
+    try {
+      const d = outCtx.createMediaStreamDestination(); keepOsc = outCtx.createOscillator();
+      const g = outCtx.createGain(); g.gain.value = 0.001; keepOsc.frequency.value = 30;
+      keepOsc.connect(g); g.connect(d); keepOsc.start();
+      keepEl = new Audio(); keepEl.srcObject = d.stream;
+      if (spkId && keepEl.setSinkId) keepEl.setSinkId(spkId).catch(() => {});
+      keepEl.play().then(() => log('✓ 백그라운드 유지용 무음 재생 시작', 'success')).catch(e => log('무음 재생 실패: ' + e.message, 'warn'));
+    } catch (e) { log('백그라운드 유지 오류: ' + e.message, 'warn'); }
+  }
+  function stopKeepAlive() {
+    try { keepOsc && keepOsc.stop(); } catch (_) {} keepOsc = null;
+    if (keepEl) { try { keepEl.pause(); keepEl.srcObject = null; } catch (_) {} keepEl = null; }
+  }
+  async function setAwake(on) {
+    awakeOn = on;
+    if (on) { unlockAudio(); await holdWake(); startKeepAlive(); $('btnAwake').textContent = '🔓 꺼짐 방지 끄기'; $('btnAwake').className = 'g'; }
+    else { try { wl && wl.release(); } catch (_) {} wl = null; stopKeepAlive(); $('btnAwake').textContent = '🔒 꺼짐 방지 켜기'; $('btnAwake').className = ''; log('꺼짐 방지 해제', 'info'); }
+  }
+  document.addEventListener('visibilitychange', () => {
+    log('화면 상태: ' + document.visibilityState, 'info');
+    if (document.visibilityState !== 'visible') return;
+    if (outCtx && outCtx.state !== 'running') outCtx.resume().catch(() => {});
+    if (inCtx && inCtx.state !== 'running') inCtx.resume().catch(() => {});
+    if (awakeOn) holdWake();
+    if (live && (!ws || ws.readyState !== 1)) { log('복귀 후 Live 연결이 끊겨 있어 종료 처리합니다.', 'warn'); stopLive(); }
+  });
+
   // ---------- Gemini Live ----------
   async function startLive() {
     if (live || connecting) return;
@@ -338,9 +385,10 @@ input.f{flex:1}
       ws = new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=' + encodeURIComponent(apiKey));
       ws.onopen = () => ws.send(JSON.stringify({ setup: {
         model: $('model').value,
+        tools: [{ functionDeclarations: [{ name: 'get_current_time', description: '사용자 기기 기준 현재 날짜와 시각을 반환합니다. 시간·날짜·요일을 묻거나 필요할 때 반드시 호출하세요.' }] }],
         generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: $('voice').value || 'Kore' } } } },
         outputAudioTranscription: {}, inputAudioTranscription: {},
-        systemInstruction: { parts: [{ text: '당신은 XK Two Mini 스마트 안경의 친절하고 똑똑한 AI 음성 비서입니다. 한국어로 자연스럽고 간결하게 대답하세요.' }] }
+        systemInstruction: { parts: [{ text: '당신은 XK Two Mini 스마트 안경의 친절하고 똑똑한 AI 음성 비서입니다. 한국어로 자연스럽고 간결하게 대답하세요. 당신에게는 시계가 없으므로 현재 시각을 절대 추측하지 말고 get_current_time 도구로 확인하세요. 세션 시작 시각: ' + timeInfo() + '.' }] }
       } }));
       ws.onmessage = async ev => {
         let data = ev.data; if (data instanceof Blob) data = await data.text();
@@ -350,6 +398,12 @@ input.f{flex:1}
           log('🎉 Gemini Live 연결 성공', 'success'); toast('Gemini Live가 켜졌습니다.', 'success');
           if (await acquireMic()) startMicStream();
           else log('마이크 없이 텍스트 모드로 진행합니다.', 'warn');
+          return;
+        }
+        if (msg.toolCall) {
+          const rs = (msg.toolCall.functionCalls || []).map(fc => ({ id: fc.id, name: fc.name, response: { result: fc.name === 'get_current_time' ? timeInfo() : '알 수 없는 도구' } }));
+          if (ws && ws.readyState === 1) ws.send(JSON.stringify({ toolResponse: { functionResponses: rs } }));
+          log('도구 호출 응답: ' + rs.map(r => r.name).join(', '), 'info');
           return;
         }
         const sc = msg.serverContent; if (!sc) return;
@@ -488,6 +542,7 @@ input.f{flex:1}
   $('btnBle').onclick = () => connectBle(false);
   $('btnBleAll').onclick = () => connectBle(true);
   $('btnMic').onclick = async () => { unlockAudio(); if (await acquireMic()) toast('마이크 준비 완료!', 'success'); };
+  $('btnAwake').onclick = () => setAwake(!awakeOn);
   $('btnTest').onclick = () => { unlockAudio(); log('[테스트] 토글'); act('toggle'); };
   $('btnLast1').onclick = () => regLast(0);
   $('btnLast2').onclick = () => regLast(1);
