@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XK Two Mini · Gemini Live 컨트롤러</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#020617;color:#e2e8f0;font:14px/1.5 system-ui,-apple-system,"Noto Sans KR",sans-serif}
+main{max-width:720px;margin:auto;padding:14px;display:grid;gap:12px}
+.card{background:#0f172a;border:1px solid #1e293b;border-radius:16px;padding:14px}
+h1{font-size:17px;margin:0}h3{margin:0 0 8px;font-size:13px;color:#a5b4fc}
+small,.dim{color:#94a3b8;font-size:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button,select,input{font:inherit;color:inherit}
+button{border:1px solid #334155;background:#1e293b;border-radius:12px;padding:10px 14px;cursor:pointer;font-weight:600}
+button:active{transform:scale(.97)}
+button.p{background:#4f46e5;border-color:#4f46e5}button.g{background:#059669;border-color:#059669}
+input,select{background:#020617;border:1px solid #334155;border-radius:10px;padding:8px 10px;min-width:0}
+input.f{flex:1}
+.mono{font-family:ui-monospace,Menlo,monospace;font-size:11px}
+.chip{padding:3px 10px;border-radius:99px;font-size:12px;border:1px solid #334155;background:#1e293b;color:#cbd5e1}
+.ok{color:#6ee7b7;border-color:#047857;background:#022c22}
+.bad{color:#fda4af;border-color:#9f1239;background:#2a0a14}
+.wait{color:#fcd34d;border-color:#b45309;background:#2a1a04}
+#orb{width:88px;height:88px;border-radius:50%;margin:6px auto;display:grid;place-items:center;font-size:34px;background:#1e293b;border:2px solid #334155;transition:.3s}
+#orb.on{border-color:#818cf8;box-shadow:0 0 28px #6366f188;animation:pl 1.6s infinite}
+#orb.cn{border-color:#f59e0b;animation:pl 1s infinite}
+@keyframes pl{50%{transform:scale(1.07)}}
+#tr,#log{height:170px;overflow-y:auto;background:#020617;border:1px solid #1e293b;border-radius:12px;padding:8px}
+#log{height:190px}
+.b{padding:6px 11px;border-radius:14px;margin:4px 0;max-width:88%;width:fit-content}
+.u{margin-left:auto;background:#312e81}.m{background:#1e293b}
+#toast,#sec{border-radius:12px;padding:10px 12px;border:1px solid;font-size:13px}
+#toast.info{background:#1e293b;border-color:#334155}
+#toast.success{background:#022c22;border-color:#047857;color:#a7f3d0}
+#toast.warn,#sec{background:#2a1a04;border-color:#b45309;color:#fde68a}
+#toast.error{background:#2a0a14;border-color:#9f1239;color:#fecdd3}
+.l-packet{color:#67e8f9}.l-success{color:#6ee7b7}.l-warn{color:#fcd34d}.l-error{color:#fda4af}.l-info{color:#94a3b8}
+.slot{display:grid;grid-template-columns:auto 1fr auto;gap:6px;align-items:center;margin-bottom:6px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <div class="row" style="justify-content:space-between">
+    <h1>👓 XK Two Mini · Gemini Live</h1>
+    <div class="row"><span id="bleChip" class="chip bad">안경 연결 안 됨</span><span id="micChip" class="chip wait">마이크 대기</span></div>
+  </div>
+
+  <div id="toast" class="info" hidden></div>
+  <div id="sec" hidden></div>
+
+  <section class="card">
+    <h3>🔑 Gemini API 키</h3>
+    <div class="row">
+      <input id="key" class="f" type="password" placeholder="AIzaSy... 키 입력">
+      <button id="btnKey" class="p">저장</button>
+      <button id="btnDiag">🩺 키 진단</button>
+    </div>
+  </section>
+
+  <section class="card" style="text-align:center">
+    <div id="orb">🎤</div>
+    <span id="stBadge" class="chip">STANDBY</span>
+    <h2 id="stTitle" style="margin:6px 0 2px;font-size:18px">대기 중</h2>
+    <p id="stDesc" class="dim" style="margin:0 0 12px">안경 버튼 또는 아래 테스트 버튼으로 시작하세요.</p>
+    <div class="row" style="justify-content:center">
+      <button id="btnBle" class="p">1. 안경 블루투스 연결</button>
+      <button id="btnBleAll">🔍 전체 BLE에서 찾기</button>
+      <button id="btnMic">🎤 마이크 허용</button>
+      <button id="btnTest">▶ 시작/종료 테스트</button>
+    </div>
+    <div style="text-align:left;margin-top:14px">
+      <div class="row" style="justify-content:space-between"><small>실시간 대화</small><button id="btnClrTr" style="padding:2px 8px;font-size:12px">지우기</button></div>
+      <div id="tr"><div class="dim" style="text-align:center;padding:50px 0">대화가 여기에 표시됩니다.</div></div>
+      <div class="row" style="margin-top:8px">
+        <select id="model" title="모델"><option value="models/gemini-3.8-live">3.8 Live</option><option value="models/gemini-3.1-flash-live-preview">3.1 Flash Live</option><option value="models/gemini-2.5-flash-native-audio-preview-12-2025">2.5 Native Audio</option></select>
+        <select id="voice"><option>Kore</option><option>Puck</option><option>Charon</option><option>Aoede</option><option>Fenrir</option><option>Leda</option><option>Orus</option><option>Zephyr</option></select>
+        <input id="txt" class="f" placeholder="텍스트로 말하기 (Enter)">
+        <button id="btnSend" class="p">전송</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h3>🎧 오디오 장치 <small>(안경 마이크/스피커 직접 선택)</small></h3>
+    <div class="row"><small style="width:46px">마이크</small><select id="micSel" style="flex:1"></select></div>
+    <div class="row" style="margin-top:6px"><small style="width:46px">스피커</small><select id="spkSel" style="flex:1"></select></div>
+    <div class="row" style="margin-top:8px"><button id="btnDev">🔄 장치 새로고침</button><span id="devNow" class="mono dim">사용 중 마이크: 없음</span></div>
+    <p class="dim" style="margin:8px 0 0">※ 위 <b>BLE 연결은 버튼 신호용</b>이고, <b>소리(마이크/스피커)는 별개의 블루투스 오디오 연결</b>입니다. 목록에 안경이 안 보이면 휴대폰 설정 → 블루투스 → 안경 → <b>통화 오디오 · 미디어 오디오</b>를 모두 켠 뒤 새로고침하세요.</p>
+  </section>
+
+  <section class="card">
+    <h3>🎛 안경 버튼 패킷 매핑 <small>(특성 7e400003…)</small></h3>
+    <div id="slots"></div>
+    <div class="row">
+      <small>마지막 수신:</small><span id="lastPkt" class="mono dim">없음</span>
+    </div>
+    <div class="row" style="margin-top:6px">
+      <button id="btnLast1">마지막 패킷 → 1번 등록</button>
+      <button id="btnLast2">마지막 패킷 → 2번 등록</button>
+      <button id="btnReset">기본값 복원</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:6px"><h3 style="margin:0">블루투스 · 마이크 로그</h3><button id="btnClrLog" style="padding:2px 8px;font-size:12px">지우기</button></div>
+    <div id="log" class="mono"></div>
+  </section>
+</main>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const SERVICE = '7e400001-b5a3-f393-e0a9-e50e24dcca9d';
+  const NOTIFY  = '7e400003-b5a3-f393-e0a9-e50e24dcca9d';
+  const DEFAULTS = [
+    { hex: 'CD-00-0C-26-01-02-00-07-01-3E-80-01-14-01-04', act: 'start' },
+    { hex: 'CD-00-07-26-01-02-00-02-03-00', act: 'stop' }
+  ];
+  const ACTS = { start: '시작', stop: '종료', toggle: '토글', ignore: '무시' };
+  const AC = window.AudioContext || window.webkitAudioContext;
+
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (_) { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} }
+  };
+
+  let slots = store.get('xk_slots_v2', DEFAULTS);
+  let apiKey = store.get('gemini_api_key', '');
+  let bleDev = null, lastHex = '', lastHit = { hex: '', t: 0 };
+  let ws = null, live = false, connecting = false, tmo = null, nextT = 0;
+  let outCtx = null, inCtx = null, mic = null, micSrc = null, proc = null, mute = null;
+  const playing = new Set();
+  let inTxt = '', outTxt = '';
+  let micId = store.get('xk_mic_id', ''), spkId = store.get('xk_spk_id', '');
+  let outDest = null, sinkEl = null, routeEl = false, sinkTouched = false;
+
+  // ---------- UI helpers ----------
+  function log(msg, type = 'info') {
+    const box = $('log'), d = document.createElement('div');
+    d.className = 'l-' + type;
+    d.textContent = `[${new Date().toTimeString().slice(0, 8)}] ${msg}`;
+    box.appendChild(d); box.scrollTop = box.scrollHeight;
+  }
+  function toast(msg, type = 'info') {
+    const t = $('toast'); t.className = type; t.textContent = msg; t.hidden = false;
+  }
+  function chip(el, cls, text) { el.className = 'chip ' + cls; el.textContent = text; }
+  function setBle(ok, name) { chip($('bleChip'), ok ? 'ok' : 'bad', ok ? `${name || '안경'} 연결됨` : '안경 연결 안 됨'); }
+  function setMic(cls, text) { chip($('micChip'), cls, text); }
+  function setUI(s) {
+    const o = $('orb'), b = $('stBadge');
+    o.className = s === 'active' ? 'on' : s === 'connecting' ? 'cn' : '';
+    if (s === 'connecting') { chip(b, 'wait', 'CONNECTING'); $('stTitle').textContent = 'Gemini Live 연결 중...'; $('stDesc').textContent = '잠시만 기다려주세요.'; }
+    else if (s === 'active') { chip(b, 'ok', 'LIVE'); $('stTitle').textContent = 'Gemini Live 대화 중'; $('stDesc').textContent = '말하거나 입력하세요. 종료 버튼/패킷으로 끝낼 수 있습니다.'; }
+    else { chip(b, '', 'STANDBY'); $('stTitle').textContent = '대기 중'; $('stDesc').textContent = '안경 버튼 또는 아래 테스트 버튼으로 시작하세요.'; }
+  }
+  function addTr(role, text) {
+    if (!text || !text.trim()) return;
+    const box = $('tr');
+    if (!box.querySelector('.b')) box.innerHTML = '';
+    const d = document.createElement('div');
+    d.className = 'b ' + (role === 'user' ? 'u' : 'm');
+    d.textContent = (role === 'user' ? '나: ' : 'Gemini: ') + text.trim();
+    box.appendChild(d); box.scrollTop = box.scrollHeight;
+  }
+
+  // ---------- 마이크/오디오 (핵심 수정) ----------
+  const micOk = () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+
+  function explainInsecure() {
+    const s = $('sec');
+    s.hidden = false;
+    s.innerHTML = '⚠️ <b>이 페이지는 보안 연결(HTTPS 또는 localhost)이 아니라서 브라우저가 마이크를 차단합니다.</b> (content:// · file:// · http:// 로 열면 발생)<br>' +
+      '해결: ① 이 파일을 GitHub Pages / Netlify Drop 등 <b>HTTPS 주소</b>에 올려서 열기 ② PC에서 <code>localhost</code>로 열기 ③ http 주소라면 Chrome <code>chrome://flags/#unsafely-treat-insecure-origin-as-secure</code>에 그 주소 등록 후 재시작.<br>그 전에는 아래 텍스트 입력으로 대화할 수 있습니다.';
+    setMic('bad', '마이크 차단됨(보안)');
+  }
+
+  // 사용자 탭(제스처) 안에서 동기적으로 호출: 오디오 컨텍스트를 만들고 잠금 해제
+  function unlockAudio() {
+    try {
+      if (!AC) return;
+      if (!outCtx || outCtx.state === 'closed') outCtx = new AC();
+      if (!inCtx || inCtx.state === 'closed') { try { inCtx = new AC({ sampleRate: 16000 }); } catch (_) { inCtx = new AC(); } }
+      outCtx.resume().catch(() => {}); inCtx.resume().catch(() => {});
+    } catch (e) { log('오디오 초기화 오류: ' + e.message, 'warn'); }
+  }
+
+  function fillSel(sel, list, cur, defLabel) {
+    sel.innerHTML = '';
+    const d = document.createElement('option'); d.value = ''; d.textContent = defLabel; sel.appendChild(d);
+    list.forEach((x, i) => {
+      if (x.deviceId === 'default' || x.deviceId === 'communications') return;
+      const o = document.createElement('option'); o.value = x.deviceId; o.textContent = x.label || ('장치 ' + (i + 1)); sel.appendChild(o);
+    });
+    sel.value = [...sel.options].some(o => o.value === cur) ? cur : '';
+    return sel.value;
+  }
+
+  async function refreshDevices() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+    try {
+      const list = await navigator.mediaDevices.enumerateDevices();
+      const ins = list.filter(d => d.kind === 'audioinput'), outs = list.filter(d => d.kind === 'audiooutput');
+      micId = fillSel($('micSel'), ins, micId, '기본 마이크 (시스템 설정 따라감)');
+      spkId = fillSel($('spkSel'), outs, spkId, '기본 스피커 (시스템 설정 따라감)');
+      // 저장된 선택이 없고 이름에 XK/glass가 들어간 장치가 있으면 자동 선택
+      const pick = (arr, sel) => { const m = arr.find(d => /xk|glass|안경/i.test(d.label)); if (m && !sel.value) { sel.value = m.deviceId; return m.deviceId; } return sel.value; };
+      const hadMic = !!micId, hadSpk = !!spkId;
+      micId = pick(ins, $('micSel')); spkId = pick(outs, $('spkSel'));
+      if (!hadMic && micId) { store.set('xk_mic_id', micId); log('안경으로 보이는 마이크를 자동 선택했습니다.', 'success'); }
+      if (!hadSpk && spkId) { store.set('xk_spk_id', spkId); }
+      const nm = a => a.map(d => d.label || '(이름 숨김)').join(' | ') || '없음';
+      log(`오디오 장치 입력 ${ins.length}개 [${nm(ins)}] / 출력 ${outs.length}개 [${nm(outs)}]`, 'info');
+    } catch (e) { log('장치 목록 오류: ' + e.message, 'warn'); }
+  }
+
+  async function acquireMic(force) {
+    const liveTrack = mic && mic.getAudioTracks().find(t => t.readyState === 'live');
+    if (liveTrack && !force) { setMic('ok', '마이크 준비됨'); return true; }
+    if (!micOk()) { explainInsecure(); log('navigator.mediaDevices 없음 → 보안 컨텍스트 아님', 'error'); return false; }
+    if (mic) { mic.getTracks().forEach(t => { try { t.stop(); } catch (_) {} }); mic = null; }
+    const base = { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+    try {
+      setMic('wait', '권한 요청 중');
+      try {
+        mic = await navigator.mediaDevices.getUserMedia({ audio: micId ? { ...base, deviceId: { exact: micId } } : base });
+      } catch (e) {
+        if (micId && (e.name === 'OverconstrainedError' || e.name === 'NotFoundError')) {
+          log('선택한 마이크를 열 수 없어 기본 마이크로 대체합니다.', 'warn'); micId = ''; store.set('xk_mic_id', '');
+          mic = await navigator.mediaDevices.getUserMedia({ audio: base });
+        } else throw e;
+      }
+      mic.getAudioTracks().forEach(t => { t.enabled = live; });
+      const label = mic.getAudioTracks()[0]?.label || '이름 없음';
+      setMic('ok', '마이크 준비됨');
+      $('devNow').textContent = '사용 중 마이크: ' + label;
+      log('✓ 마이크 권한 허용됨 → 실제 사용 장치: ' + label, 'success');
+      await refreshDevices(); // 권한 후에야 장치 이름이 보임
+      return true;
+    } catch (e) {
+      const m = {
+        NotAllowedError: '권한이 거부됨 → 주소창 자물쇠/사이트 설정에서 마이크를 "허용"으로 바꾸고 새로고침하세요.',
+        NotFoundError: '사용 가능한 마이크 장치가 없습니다.',
+        NotReadableError: '다른 앱이 마이크를 사용 중입니다. 통화/녹음 앱을 닫고 다시 시도하세요.',
+        SecurityError: '보안 정책으로 차단됨(HTTPS 필요).'
+      }[e.name] || e.message;
+      setMic('bad', '마이크 실패');
+      log(`마이크 오류(${e.name}): ${m}`, 'error');
+      toast('마이크: ' + m, 'error');
+      if (e.name === 'SecurityError') explainInsecure();
+      return false;
+    }
+  }
+
+  async function switchMic() {
+    const was = live;
+    [proc, micSrc, mute].forEach(n => { try { n && n.disconnect(); } catch (_) {} });
+    if (proc) proc.onaudioprocess = null;
+    proc = micSrc = mute = null;
+    if (await acquireMic(true) && was && live) startMicStream();
+  }
+
+  // 출력 장치(스피커) 지정: AudioContext.setSinkId 우선, 없으면 <audio> 요소 경유
+  async function applySink() {
+    if (!outCtx) return;
+    if (!spkId && !sinkTouched) return;
+    sinkTouched = true;
+    const label = $('spkSel').selectedOptions[0]?.textContent || '기본';
+    try {
+      if (typeof outCtx.setSinkId === 'function') { await outCtx.setSinkId(spkId || ''); routeEl = false; log('✓ 출력 장치 적용: ' + label, 'success'); return; }
+    } catch (e) { log('AudioContext.setSinkId 실패: ' + e.message, 'warn'); }
+    try {
+      if (!outDest) { outDest = outCtx.createMediaStreamDestination(); sinkEl = new Audio(); sinkEl.srcObject = outDest.stream; }
+      if (typeof sinkEl.setSinkId !== 'function') { routeEl = false; log('이 브라우저는 스피커 선택을 지원하지 않습니다 → 시스템 기본 출력으로 재생됩니다. 안경을 휴대폰의 미디어 오디오 출력으로 연결해야 합니다.', 'warn'); return; }
+      await sinkEl.setSinkId(spkId || '');
+      await sinkEl.play();
+      routeEl = true; log('✓ 출력 장치 적용(오디오 요소): ' + label, 'success');
+    } catch (e) { routeEl = false; log('출력 장치 적용 실패: ' + e.message, 'warn'); }
+  }
+
+  function b64(buf) {
+    const u = new Uint8Array(buf); let s = '';
+    for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+
+  function startMicStream() {
+    mic.getAudioTracks().forEach(t => { t.enabled = true; });
+    if (inCtx.state !== 'running') inCtx.resume().catch(() => {});
+    micSrc = inCtx.createMediaStreamSource(mic);
+    proc = inCtx.createScriptProcessor(4096, 1, 1);
+    mute = inCtx.createGain(); mute.gain.value = 0;
+    const ratio = inCtx.sampleRate / 16000; // 기기가 16kHz를 못 쓰면 직접 다운샘플
+    proc.onaudioprocess = e => {
+      if (!ws || ws.readyState !== 1) return;
+      const inp = e.inputBuffer.getChannelData(0), n = Math.floor(inp.length / ratio), pcm = new Int16Array(n);
+      for (let i = 0; i < n; i++) {
+        const a = Math.floor(i * ratio), z = Math.min(inp.length, Math.floor((i + 1) * ratio));
+        let s = 0; for (let j = a; j < z; j++) s += inp[j];
+        s = Math.max(-1, Math.min(1, s / Math.max(1, z - a)));
+        pcm[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+      }
+      ws.send(JSON.stringify({ realtimeInput: { audio: { data: b64(pcm.buffer), mimeType: 'audio/pcm;rate=16000' } } }));
+    };
+    micSrc.connect(proc); proc.connect(mute); mute.connect(inCtx.destination);
+    log(`✓ 마이크 스트리밍 시작 (입력 ${inCtx.sampleRate}Hz → 16kHz)`, 'success');
+  }
+
+  function playPcm(b64Audio) {
+    if (!outCtx) return;
+    try {
+      if (outCtx.state !== 'running') outCtx.resume().catch(() => {});
+      const raw = atob(b64Audio), u8 = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) u8[i] = raw.charCodeAt(i);
+      const i16 = new Int16Array(u8.buffer, 0, u8.length >> 1);
+      const buf = outCtx.createBuffer(1, i16.length, 24000), ch = buf.getChannelData(0);
+      for (let i = 0; i < i16.length; i++) ch[i] = i16[i] / 32768;
+      nextT = Math.max(nextT, outCtx.currentTime);
+      const s = outCtx.createBufferSource();
+      s.buffer = buf; s.connect(routeEl && outDest ? outDest : outCtx.destination);
+      s.onended = () => playing.delete(s);
+      s.start(nextT); nextT += buf.duration; playing.add(s);
+    } catch (e) { log('재생 오류: ' + e.message, 'warn'); }
+  }
+
+  // ---------- Gemini Live ----------
+  async function startLive() {
+    if (live || connecting) return;
+    if (!apiKey) { toast('먼저 Gemini API 키를 입력하고 저장하세요.', 'error'); log('API 키 없음', 'error'); $('key').focus(); return; }
+    connecting = true; setUI('connecting'); log('Gemini Live 연결 중...');
+    unlockAudio(); nextT = 0; applySink();
+    tmo = setTimeout(() => { if (connecting) { log('연결 시간 초과(10초)', 'error'); toast('연결 시간 초과. API 키/네트워크를 확인하세요.', 'error'); stopLive(); } }, 10000);
+    try {
+      ws = new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=' + encodeURIComponent(apiKey));
+      ws.onopen = () => ws.send(JSON.stringify({ setup: {
+        model: $('model').value,
+        generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: $('voice').value || 'Kore' } } } },
+        outputAudioTranscription: {}, inputAudioTranscription: {},
+        systemInstruction: { parts: [{ text: '당신은 XK Two Mini 스마트 안경의 친절하고 똑똑한 AI 음성 비서입니다. 한국어로 자연스럽고 간결하게 대답하세요.' }] }
+      } }));
+      ws.onmessage = async ev => {
+        let data = ev.data; if (data instanceof Blob) data = await data.text();
+        const msg = JSON.parse(data);
+        if (msg.setupComplete !== undefined) {
+          clearTimeout(tmo); connecting = false; live = true; setUI('active');
+          log('🎉 Gemini Live 연결 성공', 'success'); toast('Gemini Live가 켜졌습니다.', 'success');
+          if (await acquireMic()) startMicStream();
+          else log('마이크 없이 텍스트 모드로 진행합니다.', 'warn');
+          return;
+        }
+        const sc = msg.serverContent; if (!sc) return;
+        for (const p of (sc.modelTurn?.parts || [])) if (p.inlineData?.data && p.inlineData.mimeType?.startsWith('audio/')) playPcm(p.inlineData.data);
+        if (sc.inputTranscription?.text) inTxt += sc.inputTranscription.text;
+        if (sc.outputTranscription?.text) outTxt += sc.outputTranscription.text;
+        if (sc.turnComplete) { addTr('user', inTxt); addTr('model', outTxt); inTxt = outTxt = ''; }
+        if (sc.interrupted) { playing.forEach(s => { try { s.stop(); } catch (_) {} }); playing.clear(); nextT = 0; }
+      };
+      ws.onerror = () => { log('Gemini Live 연결 오류 (키/네트워크 확인)', 'error'); toast('Gemini Live 연결 실패. API 키를 확인하세요.', 'error'); stopLive(); };
+      ws.onclose = e => {
+        log(`세션 종료 (코드 ${e.code}${e.reason ? ' - ' + e.reason : ''})`, e.code === 1000 ? 'info' : 'warn');
+        if ([1007, 1008, 4003].includes(e.code)) {
+          toast(`API 오류(${e.code}): ${e.reason || '권한 없음'} — 위 모델 드롭다운에서 다른 모델로 바꿔 보세요. 계속되면 키를 새로 발급하세요.`, 'error');
+          log('1008 점검: ① 모델 변경(3.8 ↔ 3.1) ② aistudio.google.com/apikey 에서 새 키 발급 ③ 키의 API 제한/IP·리퍼러 제한 해제 ④ 해당 프로젝트에서 Generative Language API 사용 설정', 'warn');
+        }
+        stopLive();
+      };
+    } catch (e) { log('실행 오류: ' + e.message, 'error'); stopLive(); }
+  }
+
+  function stopLive() {
+    clearTimeout(tmo);
+    const was = live || connecting;
+    live = false; connecting = false; setUI('standby');
+    const w = ws; ws = null;
+    if (w) { w.onclose = w.onerror = null; try { w.close(); } catch (_) {} }
+    playing.forEach(s => { try { s.stop(); } catch (_) {} }); playing.clear();
+    [proc, micSrc, mute].forEach(n => { try { n && n.disconnect(); } catch (_) {} });
+    if (proc) proc.onaudioprocess = null;
+    proc = micSrc = mute = null;
+    if (mic) mic.getAudioTracks().forEach(t => { t.enabled = false; }); // 권한/스트림은 유지 → 다음 시작 때 바로 사용
+    if (was) log('Live 세션 종료됨', 'warn');
+  }
+
+  function act(a) {
+    if (a === 'start') startLive();
+    else if (a === 'stop') stopLive();
+    else if (a === 'toggle') (live || connecting) ? stopLive() : startLive();
+  }
+
+  $('btnSend').onclick = sendText;
+  $('txt').onkeydown = e => { if (e.key === 'Enter') sendText(); };
+  function sendText() {
+    const t = $('txt').value.trim(); if (!t) return;
+    if (!ws || ws.readyState !== 1 || !live) { toast('먼저 Live를 시작하세요.', 'warn'); return; }
+    addTr('user', t);
+    ws.send(JSON.stringify({ realtimeInput: { text: t } }));
+    $('txt').value = '';
+  }
+
+  // ---------- Bluetooth ----------
+  const norm = s => (s || '').replace(/[^0-9a-f]/gi, '').toUpperCase();
+  const toHex = dv => Array.from({ length: dv.byteLength }, (_, i) => dv.getUint8(i).toString(16).toUpperCase().padStart(2, '0')).join('-');
+
+  function onNotify(ev) {
+    const hex = toHex(ev.target.value);
+    lastHex = hex; $('lastPkt').textContent = hex;
+    log(`BLE 수신 ${ev.target.uuid.slice(0, 8)}… | ${ev.target.value.byteLength}B | ${hex}`, 'packet');
+    const now = Date.now();
+    if (hex === lastHit.hex && now - lastHit.t < 700) return; // 중복 패킷 방지
+    const i = slots.findIndex(s => s.act !== 'ignore' && norm(s.hex) && norm(s.hex) === norm(hex));
+    if (i < 0) return;
+    lastHit = { hex, t: now };
+    log(`>>> 패킷 ${i + 1}번 일치 → ${ACTS[slots[i].act]}`, 'success');
+    act(slots[i].act);
+  }
+
+  async function hook(ch) {
+    await ch.startNotifications();
+    ch.removeEventListener('characteristicvaluechanged', onNotify);
+    ch.addEventListener('characteristicvaluechanged', onNotify);
+    log('✓ 알림 구독: ' + ch.uuid, 'success');
+  }
+
+  async function subscribeAll(server) {
+    let n = 0;
+    try { await hook(await (await server.getPrimaryService(SERVICE)).getCharacteristic(NOTIFY)); n++; }
+    catch (e) {
+      log('지정 특성 구독 실패 → 전체 탐색: ' + e.message, 'warn');
+      for (const s of await server.getPrimaryServices())
+        for (const c of await s.getCharacteristics())
+          if (c.properties.notify || c.properties.indicate) { try { await hook(c); n++; } catch (_) {} }
+    }
+    if (!n) throw new Error('Notify 특성을 찾지 못했습니다.');
+  }
+
+  async function connectBle(all) {
+    unlockAudio(); // 탭 제스처 안에서 오디오 잠금 해제
+    if (!navigator.bluetooth) { toast('Web Bluetooth 미지원 브라우저입니다. Chrome/Edge를 사용하세요.', 'error'); return; }
+    try {
+      log(all ? '전체 BLE 기기 검색...' : 'XK 안경 검색...');
+      const dev = await navigator.bluetooth.requestDevice(all
+        ? { acceptAllDevices: true, optionalServices: [SERVICE] }
+        : { filters: [{ services: [SERVICE] }, { namePrefix: 'XK' }], optionalServices: [SERVICE] });
+      bleDev = dev;
+      dev.addEventListener('gattserverdisconnected', async () => {
+        setBle(false); log('블루투스 연결 해제됨. 재연결 시도...', 'warn');
+        for (let i = 0; i < 3 && dev === bleDev; i++) {
+          await sleep(1500);
+          try { await subscribeAll(await dev.gatt.connect()); setBle(true, dev.name); log('재연결 성공', 'success'); return; } catch (_) {}
+        }
+        log('자동 재연결 실패. 다시 연결 버튼을 눌러주세요.', 'error');
+      });
+      log(`기기 선택: ${dev.name || '이름 없음'} — GATT 연결 중`);
+      await subscribeAll(await dev.gatt.connect());
+      setBle(true, dev.name); toast('블루투스 연결 성공! 마이크 권한도 확인합니다.', 'success');
+      acquireMic(); // 연결 직후 마이크 권한 요청
+    } catch (e) {
+      if (e.name === 'NotFoundError') log('기기 선택이 취소되었습니다.', 'warn');
+      else { log('블루투스 오류: ' + e.message, 'error'); toast('연결 실패: ' + e.message, 'error'); }
+    }
+  }
+
+  // ---------- 패킷 매핑 UI ----------
+  function renderSlots() {
+    const box = $('slots'); box.innerHTML = '';
+    slots.forEach((s, i) => {
+      const r = document.createElement('div'); r.className = 'slot';
+      const n = document.createElement('b'); n.textContent = (i + 1) + '번';
+      const inp = document.createElement('input'); inp.className = 'mono'; inp.value = s.hex;
+      inp.oninput = () => { s.hex = inp.value.trim(); store.set('xk_slots_v2', slots); };
+      const sel = document.createElement('select');
+      for (const k in ACTS) { const o = document.createElement('option'); o.value = k; o.textContent = ACTS[k]; if (k === s.act) o.selected = true; sel.appendChild(o); }
+      sel.onchange = () => { s.act = sel.value; store.set('xk_slots_v2', slots); };
+      r.append(n, inp, sel); box.appendChild(r);
+    });
+  }
+  function regLast(i) {
+    if (!lastHex) { toast('아직 수신된 패킷이 없습니다. 안경 버튼을 눌러보세요.', 'warn'); return; }
+    slots[i].hex = lastHex; store.set('xk_slots_v2', slots); renderSlots();
+    toast(`${i + 1}번 패킷으로 등록됨`, 'success');
+  }
+
+  // ---------- 이벤트 연결 ----------
+  $('btnBle').onclick = () => connectBle(false);
+  $('btnBleAll').onclick = () => connectBle(true);
+  $('btnMic').onclick = async () => { unlockAudio(); if (await acquireMic()) toast('마이크 준비 완료!', 'success'); };
+  $('btnTest').onclick = () => { unlockAudio(); log('[테스트] 토글'); act('toggle'); };
+  $('btnLast1').onclick = () => regLast(0);
+  $('btnLast2').onclick = () => regLast(1);
+  $('btnReset').onclick = () => { slots = JSON.parse(JSON.stringify(DEFAULTS)); store.set('xk_slots_v2', slots); renderSlots(); toast('기본 패킷으로 복원했습니다.', 'info'); };
+  $('btnClrLog').onclick = () => { $('log').innerHTML = ''; };
+  $('btnClrTr').onclick = () => { $('tr').innerHTML = '<div class="dim" style="text-align:center;padding:50px 0">대화가 여기에 표시됩니다.</div>'; };
+  $('btnKey').onclick = () => {
+    const k = $('key').value.trim();
+    if (!k) { toast('API 키를 입력하세요.', 'warn'); return; }
+    apiKey = k; store.set('gemini_api_key', k);
+    $('btnKey').textContent = '저장됨 ✓'; log('API 키 저장 완료 (' + k.slice(0, 6) + '...)', 'success'); toast('API 키가 저장되었습니다.', 'success');
+  };
+  $('btnDiag').onclick = async () => {
+    const k = ($('key').value || apiKey).trim();
+    if (!k) { toast('키를 먼저 입력하세요.', 'warn'); return; }
+    log('키 진단 중... (모델 목록 조회)');
+    try {
+      const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=' + encodeURIComponent(k));
+      const j = await res.json();
+      if (!res.ok) { log(`진단 실패 HTTP ${res.status}: ${j.error?.message || JSON.stringify(j)}`, 'error'); toast(`키 오류 ${res.status}: ${j.error?.message || ''}`, 'error'); return; }
+      const live = (j.models || []).filter(m => (m.supportedGenerationMethods || []).includes('bidiGenerateContent')).map(m => m.name);
+      log(`✓ 키 정상. Live 사용 가능 모델 ${live.length}개: ${live.join(', ') || '없음'}`, live.length ? 'success' : 'error');
+      if (live.length) { toast('키는 정상입니다. 로그의 Live 모델 중 하나를 선택하세요.', 'success'); }
+      else toast('키는 유효하지만 Live 모델 권한이 없습니다. 새 키/프로젝트(결제 설정)를 확인하세요.', 'error');
+    } catch (e) { log('진단 오류(네트워크/브라우저 차단): ' + e.message, 'error'); }
+  };
+  $('micSel').onchange = () => { micId = $('micSel').value; store.set('xk_mic_id', micId); log('마이크 변경: ' + ($('micSel').selectedOptions[0]?.textContent || '')); switchMic(); };
+  $('spkSel').onchange = () => { spkId = $('spkSel').value; store.set('xk_spk_id', spkId); unlockAudio(); sinkTouched = true; applySink(); };
+  $('btnDev').onclick = async () => { await acquireMic(); await refreshDevices(); toast('장치 목록을 새로고침했습니다.', 'info'); };
+  if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', () => { log('오디오 장치 변경 감지', 'info'); refreshDevices(); });
+  // 화면을 처음 터치하는 순간 오디오 잠금 해제 (이후 BLE 신호로 시작해도 소리가 재생됨)
+  document.addEventListener('pointerdown', unlockAudio, { once: true });
+
+  // ---------- 초기화 ----------
+  const sm = store.get('xk_model', ''); if (sm) $('model').value = sm;
+  $('model').onchange = () => store.set('xk_model', $('model').value);
+  if (apiKey) { $('key').value = apiKey; $('btnKey').textContent = '저장됨 ✓'; }
+  renderSlots();
+  refreshDevices();
+  setUI('standby');
+  log(`환경: secure=${window.isSecureContext} | mic=${micOk()} | bluetooth=${!!navigator.bluetooth} | ${location.protocol}`, 'info');
+  if (!window.isSecureContext || !micOk()) explainInsecure();
+})();
+</script>
+</body>
+</html>
